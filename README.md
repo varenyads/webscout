@@ -1,225 +1,201 @@
-# WebScout 🌐
-> **"Research smarter. Compare faster. Decide confidently."**  
-> An AI-Powered Autonomous Multi-Website Research & Intelligence Agent.
+# WebScout
+
+**An AI browser that browses for you.** Enter a question and a short list of URLs; WebScout opens every tab, extracts readable content, compares the findings with Gemini, and returns a structured table, a cited recommendation, and a source list.
+
+Built for **wHACKiest 2026 — Track 2**. Frontend-first, deliberately simple swappable backend: no database, no auth, no queue, no Docker.
+
+> The repository already contained an earlier root-level Python prototype (`app.py`, `ai_engine.py`, `scraper.py`, etc.). Those files were left untouched; this deliverable lives in `frontend/` and `backend/`.
 
 ---
 
-## 📌 1. Product Vision & Problem Statement
+## Quick start (demo mode, no API key)
 
-### The Problem
-Modern online research is fragmented and time-consuming:
-- Students and researchers must open dozens of browser tabs, manually skim long articles, filter out sponsored ads, and synthesize notes.
-- Consumers comparing laptops, cloud providers, or technical frameworks must reconcile conflicting specifications and marketing fluff across divergent sources.
-- Conventional search engines merely provide a list of search links, leaving the research workload on the user.
-- Typical AI chatbots hallucinate ungrounded summaries without active live web navigation or verifiable citations.
+Requires Node 18.18+ and Python 3.11+.
 
-### Our Solution
-**WebScout** is an autonomous browser-driven research agent that:
-1. Understands complex natural language research questions.
-2. Autonomously navigates multiple live target websites using **Playwright (Headless Chromium)**.
-3. Cleans dynamic DOM trees and removes noise with **BeautifulSoup4**.
-4. Cross-examines collected evidence, detects discrepancies, and reconciles conflicting claims.
-5. Employs the **Google Gemini API** (`google-genai` SDK) to generate structured comparisons, transparent evidence citations, and decisive, actionable recommendations.
+```bash
+# Terminal 1 — API (mock provider, no network needed)
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env          # USE_MOCK=true is already set
+uvicorn app.main:app --reload   # http://localhost:8000
+
+# Terminal 2 — web app
+cd frontend
+npm install
+copy .env.local.example .env.local
+npm run dev                     # http://localhost:3000
+```
+
+Open <http://localhost:3000>, click an example chip, and press **Start research**. With `USE_MOCK=true` the API returns a realistic canned comparison; the whole flow (progress view, results, exports, history) works without Gemini or Playwright.
+
+If the API is not running at all, the frontend gracefully renders its own demo result with a visible **Demo data** badge, so the UI is always presentable.
+
+## Real mode
+
+```bash
+cd backend
+# .env
+USE_MOCK=false
+ANALYZER=gemini
+FETCHER=playwright
+GEMINI_API_KEY=your-real-key
+GEMINI_MODEL=gemini-2.0-flash
+
+python -m playwright install chromium
+uvicorn app.main:app --reload
+```
+
+Then submit a query with 2–3 real URLs. Individual site failures are reported as `failed` sources; the rest of the comparison still completes. A typical request finishes in well under 60 seconds.
+
+Health check: `curl http://localhost:8000/api/health`
+API docs: <http://localhost:8000/docs>
 
 ---
 
-## 🚀 2. Core Features
+## Environment variables
 
-- 🎯 **Intelligent Research Input**: Natural-language query validation, multi-URL parsing, and custom evaluation criteria (e.g. price, performance, developer ecosystem).
-- 🛡️ **SSRF & Anti-Prompt-Injection Safeguards**: Enforces public HTTP/HTTPS URLs only, blocks loopback/localhost and private CIDR ranges, and quarantines scraped content within untrusted data delimiters.
-- 🤖 **Autonomous Browser Navigation**: Real-time headless Chromium execution using Playwright; handles dynamic client-side hydration, custom user-agent headers, and per-site error handling so a single failed site never halts research.
-- 🧹 **Semantic DOM Extraction**: Strips scripts, styles, navigation bars, footers, advertisements, and cookie banners with BeautifulSoup4.
-- 🧠 **Google Gemini AI Engine**: Powered by the official `google-genai` SDK with strict **Pydantic v2** structured JSON schema enforcement.
-- ⚖️ **Cross-Source Comparison Matrix**: Dynamically generates comparison tables tailored to the research topic.
-- ⚡ **Contradiction & Discrepancy Detection**: Identifies and flags conflicting claims across sources without arbitrarily guessing truth.
-- 📄 **Verifiable Source Grounding**: Every finding includes exact extracted text excerpts and direct links to the original live website.
-- 📥 **One-Click Intelligence Report Export**: Exports complete research dossiers to Markdown (`.md`) for note-taking and documentation.
-- 💡 **Heuristic Fallback Engine**: If no Gemini API key is configured or offline, WebScout gracefully switches to built-in semantic extraction so users never face a crash.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | empty | Gemini REST API key (required only for `ANALYZER=gemini`) |
+| `GEMINI_MODEL` | `gemini-2.0-flash` | Model name passed to `generateContent` |
+| `FETCHER` | `playwright` | Registry key for the page fetcher (`playwright`, `mock`) |
+| `ANALYZER` | `gemini` | Registry key for the analyzer (`gemini`, `mock`) |
+| `USE_MOCK` | `false` | Forces both mock providers; no API key or network |
+| `MAX_URLS` | `5` | Maximum URLs accepted (clamped to 1–5) |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed origins |
+| `NEXT_PUBLIC_API_URL` (frontend) | `http://localhost:8000` | Backend base URL, read only in `lib/api.ts` |
+
+User queries are **never logged or persisted server-side**. Browser history lives only in `localStorage`.
 
 ---
 
-## 🏛️ 3. System Architecture
+## Architecture
 
 ```mermaid
-flowchart TD
-    User([User Prompt & Target URLs]) --> InputEngine[WebScout Input & SSRF Filter]
-    InputEngine -->|Validated URLs| NavEngine[Playwright Browser Automation]
-    
-    subgraph Browser Automation Layer
-        NavEngine -->|Headless Chromium| Site1[Target Site 1]
-        NavEngine -->|Headless Chromium| Site2[Target Site 2]
-        NavEngine -->|Headless Chromium| SiteN[Target Site N]
-    end
-
-    Site1 -->|Rendered HTML| Extract[BeautifulSoup4 Clean & Extract]
-    Site2 -->|Rendered HTML| Extract
-    SiteN -->|Rendered HTML| Extract
-
-    Extract -->|Sanitized Evidence Blocks| AI[Gemini AI Synthesis Engine]
-    
-    subgraph Intelligence & Synthesis Layer
-        AI -->|Structured JSON| PydanticVal[Pydantic Schema Validator]
-        PydanticVal --> MatrixGen[Comparison Matrix & Discrepancy Detector]
-    end
-
-    MatrixGen --> Dashboard[Interactive Streamlit Dashboard]
-    Dashboard --> Export[Markdown Intelligence Report Export]
+flowchart LR
+  U[User: query + 1-5 URLs] --> FE[Next.js App Router\nlanding / research / history]
+  FE -->|POST /api/research| API[FastAPI\nmain.py]
+  API --> S[service.py\nonly orchestration]
+  S -->|asyncio.gather, 20s each| F[PageFetcher protocol]
+  F --> P[PlaywrightFetcher\nBeautifulSoup cleanup\n12k chars]
+  S --> A[Analyzer protocol]
+  A --> G[GeminiAnalyzer\nstrict JSON + 1 retry]
+  S --> R[ResearchResult JSON]
+  R --> FE
+  FE --> LS[(localStorage history)]
+  FE --> E[Markdown / CSV export]
 ```
+
+```text
+backend/app/
+  main.py        two routes, CORS, friendly HTTP errors
+  config.py      env + one-line provider registries
+  models.py      Pydantic API contract (single source of truth)
+  service.py     validate -> fetch concurrently -> analyze -> time it
+  providers/
+    base.py              PageFetcher / Analyzer / HistoryStore protocols
+    playwright_fetcher.py  default fetcher
+    gemini_analyzer.py     default analyzer
+    mock_fetcher.py        offline fetcher (USE_MOCK)
+    mock_analyzer.py       offline analyzer (USE_MOCK)
+frontend/
+  app/           pages + globals.css (all design tokens)
+  components/    layout, landing, research, history, shadcn-style ui
+  hooks/         useResearch (state + stage), useHistory, useTheme
+  lib/           api.ts (only backend caller), types.ts, storage.ts, mock.ts, export.ts
+```
+
+### API contract
+
+`POST /api/research`
+
+```json
+{
+  "query": "Compare laptops under ₹70k for coding",
+  "urls": ["https://shop-a.example/laptops", "https://shop-b.example/laptops"]
+}
+```
+
+```json
+{
+  "query": "…",
+  "summary": "…",
+  "criteria": ["Price", "Processor", "Battery life"],
+  "items": [
+    {
+      "name": "…",
+      "source_url": "https://shop-a.example/laptops",
+      "values": { "Price": "₹64,900", "Processor": "M3", "Battery life": "18h" },
+      "pros": ["…"],
+      "cons": ["…"]
+    }
+  ],
+  "recommendation": {
+    "winner": "…",
+    "reasoning": "…",
+    "source_urls": ["https://shop-a.example/laptops"]
+  },
+  "sources": [
+    { "url": "…", "title": "…", "status": "ok", "error": null },
+    { "url": "…", "title": "…", "status": "failed", "error": "HTTP 404 …" }
+  ],
+  "elapsed_ms": 18400
+}
+```
+
+`GET /api/health` → `{ "status": "ok", "version": "1.0.0", "analyzer": "mock", "fetcher": "mock" }`
 
 ---
 
-## 💻 4. Technology Stack
+## Swapping a provider (one file + one line)
 
-| Component | Technology | Description |
-| :--- | :--- | :--- |
-| **Frontend UI** | `Streamlit 1.39+` | Modern responsive research dashboard with custom design tokens |
-| **Browser Automation** | `Playwright 1.48+` | Headless Chromium browser automation engine |
-| **Content Extraction** | `BeautifulSoup4 + lxml` | Semantic HTML parsing, tag decomposition, and noise removal |
-| **Generative AI** | `google-genai` SDK | Google Gemini API (Gemini 2.5 Flash / Gemini 2.0 Flash) |
-| **Data Validation** | `Pydantic v2` | Strict JSON schema generation and verification |
-| **Data Processing** | `Pandas` | Dataframe manipulation for comparative matrix tables |
-| **Environment** | `python-dotenv` | Secure local credential management |
+The provider registries in `backend/app/config.py` are the only selection point:
+
+```python
+FETCHERS = {
+    "playwright": "app.providers.playwright_fetcher:PlaywrightFetcher",
+    "mock": "app.providers.mock_fetcher:MockFetcher",
+}
+
+ANALYZERS = {
+    "gemini": "app.providers.gemini_analyzer:GeminiAnalyzer",
+    "mock": "app.providers.mock_analyzer:MockAnalyzer",
+}
+```
+
+**Example — replace Gemini with Claude:**
+
+1. Add **one new file** `backend/app/providers/claude_analyzer.py` implementing
+   `async def analyze(self, query: str, pages: list[PageContent]) -> ResearchResult`
+   (subclass/raise `AnalyzerError` from `providers/base.py` for friendly failures).
+2. Change **exactly one line** in `config.py`:
+
+   ```python
+   ANALYZERS = {
+       "gemini": "app.providers.gemini_analyzer:GeminiAnalyzer",
+       "mock": "app.providers.mock_analyzer:MockAnalyzer",
+       "claude": "app.providers.claude_analyzer:ClaudeAnalyzer",  # <- the one line
+   }
+   ```
+
+3. Set `ANALYZER=claude`. No route, service, or UI changes are needed.
+
+The same recipe works for `FETCHERS` (e.g. a scraping API instead of Playwright). Constructor kwargs (`api_key`, `model`) are injected automatically when the new class accepts them.
 
 ---
 
-## 📁 5. Project Directory Structure
+## Error behaviour
 
-```
-WebScout/
-│
-├── app.py                 # Streamlit frontend dashboard & interactive workflow
-├── scraper.py             # Playwright browser manager & BeautifulSoup4 extractor
-├── ai_engine.py           # Google Gemini SDK integration & Pydantic schema validation
-├── analyzer.py            # Research session orchestrator & milestone pipeline
-├── utils.py               # SSRF security filter, input validation & markdown exporter
-├── test_suite.py          # Comprehensive QA and verification test suite
-│
-├── requirements.txt       # Production dependencies
-├── .env.example           # Environment template with placeholders
-├── .gitignore             # Git exclusion rules (safeguards .env and virtualenvs)
-├── README.md              # Master product documentation
-│
-└── assets/
-    └── logo.png           # Typographic brand mark and icon
-```
+- A failed/timed-out site becomes `status: "failed"` with a reason; other sites continue.
+- If **every** site fails, `POST /api/research` returns `502` with a clear message.
+- Gemini rate limits, missing keys, network errors, and invalid JSON return `503` with a friendly detail; malformed JSON is retried once before failing.
+- The frontend shows a partial-failure warning, a total-failure state with Retry, and a backend-unreachable fallback with a **Demo data** badge.
 
----
+## Quality notes
 
-## ⚙️ 6. Installation & Setup Instructions (Windows & Cross-Platform)
-
-### Prerequisites
-- Python **3.10 to 3.13** installed.
-- Internet access to download Playwright Chromium binaries and contact the Gemini API.
-
-### Step 1: Clone or Navigate to the Workspace
-```powershell
-cd "c:\Users\Yogeshwari S\Desktop\WebScout"
-```
-
-### Step 2: Create and Activate Virtual Environment
-```powershell
-# Windows
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-# macOS / Linux
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### Step 3: Install Required Dependencies
-```powershell
-pip install -r requirements.txt
-```
-
-### Step 4: Install Playwright Chromium Browser
-```powershell
-playwright install chromium
-```
-
-### Step 5: Configure Environment Variables
-Copy `.env.example` to `.env`:
-```powershell
-Copy-Item .env.example .env
-```
-Open `.env` and add your Google Gemini API key:
-```env
-GEMINI_API_KEY=AIzaSy...your_actual_key_here
-```
-> *Tip: You can obtain a free Gemini API key from [Google AI Studio](https://aistudio.google.com/). You can also input the key directly inside the Streamlit app sidebar!*
-
----
-
-## 🚀 7. Running the Application
-
-Launch the Streamlit dashboard:
-```powershell
-streamlit run app.py
-```
-Open your browser at `http://localhost:8501`.
-
----
-
-## 🧪 8. Automated Verification & QA Results
-
-WebScout includes a comprehensive automated test suite in `test_suite.py` that verifies:
-1. URL format validation (HTTP/HTTPS acceptance).
-2. SSRF, localhost, and private IP blocks (127.0.0.1, 192.168.1.1, 10.0.0.1, 169.254.x).
-3. Research query input constraints (minimum 2 distinct URLs, valid question).
-4. BeautifulSoup HTML stripping of cookie banners, scripts, ads, and footers.
-5. Live Playwright headless Chromium navigation and DOM rendering.
-6. Error resilience on dead or unreachable domains.
-7. AI response cleaning and strict Pydantic v2 JSON schema validation.
-8. End-to-end multi-site research session orchestration.
-
-### Running the Test Suite:
-```powershell
-python test_suite.py
-```
-
-### Verified Test Output:
-```
-test_01_url_validation_allowed ... ok
-test_02_url_validation_blocked_schemes_and_ssrf ... ok
-test_03_research_inputs_enforcement ... ok
-test_04_bs4_html_cleaning ... ok
-test_05_playwright_real_navigation ... ok
-test_06_playwright_failure_tolerance ... ok
-test_07_ai_response_cleaning_and_pydantic_validation ... ok
-test_08_end_to_end_research_session ... ok
-
-----------------------------------------------------------------------
-Ran 8 tests in 13.755s
-
-OK
-```
-
----
-
-## ⚠️ 9. Known Limitations
-
-- **Anti-Bot Gated Websites**: Some websites protected by advanced Cloudflare Turnstile or CAPTCHA challenges may block automated headless browsers; WebScout flags these as `BLOCKED` or `PARTIAL` and completes the research using the remaining sources.
-- **Paywalled Sites**: Pages requiring a subscriber login cannot be scraped without credentials.
-- **Single Page Depth**: Currently navigates the specific URLs provided rather than recursively crawling deep site hierarchies.
-
----
-
-## 🗺️ 10. Future Development Roadmap
-
-- 🔍 **Automated Source Discovery**: Integrate search engines (SerpAPI / Google Custom Search) to automatically discover candidate URLs based on the query.
-- 🕸️ **Deep Multi-Page Crawling**: Allow the agent to follow internal hyperlinks within a domain to gather secondary corroboration.
-- 💾 **Persistent Research Workspace**: Store previous research sessions in SQLite / PostgreSQL with search history and bookmarking.
-- 📊 **Export Formats**: Add PDF report export with visual charts and branded executive layouts.
-- 🎙️ **Voice-Driven Research**: Natural speech-to-text querying and audio brief generation.
-- ☁️ **Cloud Deployment**: Containerized Docker image and AWS ECS / Google Cloud Run deployment templates.
-
----
-
-## 🛡️ 11. Security & Responsible AI
-
-- **No Hardcoded Keys**: API keys are loaded via `.env` or temporary session input; `.gitignore` guarantees secrets are excluded from Git commits.
-- **Strict Evidence Boundaries**: Extracted text from third-party websites is treated as untrusted data. Explicit anti-prompt-injection system instructions prevent web content from hijacking agent directives.
-
----
-
-**WebScout — Research smarter. Compare faster. Decide confidently.**
+- Strict TypeScript (`"strict": true`, no `any`) and `npm run typecheck`.
+- Pydantic v2 models are the single API contract; TypeScript types mirror them in `frontend/lib/types.ts`.
+- Design tokens are defined once in `frontend/app/globals.css` and mapped in `frontend/tailwind.config.ts` — see [DESIGN.md](DESIGN.md).
+- Framer Motion is used only for subtle entrances/hovers and honours `prefers-reduced-motion`.

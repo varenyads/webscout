@@ -1,0 +1,159 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* --------------------------------------------------------------------------
+   Design tokens — retheme the whole app by editing this block.
+   Accent: electric violet (not tied to any product brand).
+--------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  --bg: #fafaf8;
+  --surface: #ffffff;
+  --elevated: #f3f2ee;
+  --border: rgba(0, 0, 0, 0.08);
+  --fg: #1a1a1f;
+  --muted: #6b6b75;
+
+  --accent: #6c47f5;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(108, 71, 245, 0.12);
+  --accent-glow: rgba(108, 71, 245, 0.32);
+  --accent-gradient: linear-gradient(135deg, #6c47f5 0%, #a78bfa 100%);
+
+  --success: #12805c;
+  --success-soft: rgba(18, 128, 92, 0.12);
+  --warning: #a26100;
+  --warning-soft: rgba(162, 97, 0, 0.12);
+  --danger: #c93845;
+  --danger-soft: rgba(201, 56, 69, 0.11);
+
+  --shadow: 0 10px 30px -12px rgba(24, 20, 40, 0.14);
+  --glow: 0 0 0 1px var(--accent-glow), 0 18px 50px -24px var(--accent-glow);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: #0b0b0f;
+  --surface: #15151b;
+  --elevated: #1e1e26;
+  --border: rgba(255, 255, 255, 0.08);
+  --fg: #f5f5f7;
+  --muted: #9c9ca8;
+
+  --accent: #9177ff;
+  --accent-fg: #0b0b0f;
+  --accent-soft: rgba(145, 119, 255, 0.14);
+  --accent-glow: rgba(145, 119, 255, 0.38);
+  --accent-gradient: linear-gradient(135deg, #6c47f5 0%, #b9a4ff 100%);
+
+  --success: #4ad9a3;
+  --success-soft: rgba(74, 217, 163, 0.13);
+  --warning: #f0b359;
+  --warning-soft: rgba(240, 179, 89, 0.13);
+  --danger: #ff7b84;
+  --danger-soft: rgba(255, 123, 132, 0.13);
+
+  --shadow: 0 16px 40px -24px rgba(0, 0, 0, 0.7);
+  --glow: 0 0 0 1px var(--accent-glow), 0 20px 60px -28px var(--accent-glow);
+}
+
+@layer base {
+  * {
+    @apply border-line;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--fg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .mask-fade-x {
+    mask-image: linear-gradient(to right, transparent, black 18px, black calc(100% - 18px), transparent);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, var(--accent-soft), transparent);
+    animation: shimmer 1.8s infinite;
+  }
+
+  .safe-bottom {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* The browser chrome scrollbars match the shell. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
